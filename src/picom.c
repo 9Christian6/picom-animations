@@ -682,6 +682,7 @@ paint_preprocess(session_t *ps, bool *fade_running, bool *animation_running) {
 		const winmode_t mode_old = w->mode;
 		const bool was_painted = w->to_paint;
 		const double opacity_old = w->opacity;
+		bool keep_closing_window = false;
 
 		// IMPORTANT: These window animation steps must happen before any other
 		// [pre]processing. This is because it changes the window's geometry.
@@ -830,13 +831,18 @@ paint_preprocess(session_t *ps, bool *fade_running, bool *animation_running) {
 			if (!ps->root_desktop_switch_direction) {
 				if (w->state == WSTATE_UNMAPPING ||
 				    w->state == WSTATE_DESTROYING) {
-					steps = 0;
-					double new_opacity = clamp(
-					    w->opacity_target_old - w->animation_progress,
-					    w->opacity_target, 1);
+					if (w->animation_slide_down) {
+						// Keep the window visible until it rolls up.
+						keep_closing_window = w->animation_progress < 1;
+					} else {
+						steps = 0;
+						double new_opacity = clamp(
+						    w->opacity_target_old - w->animation_progress,
+						    w->opacity_target, 1);
 
-					if (new_opacity < w->opacity)
-						w->opacity = new_opacity;
+						if (new_opacity < w->opacity)
+							w->opacity = new_opacity;
+					}
 
 				} else if (w->state == WSTATE_MAPPING) {
 					steps = 0;
@@ -856,7 +862,7 @@ paint_preprocess(session_t *ps, bool *fade_running, bool *animation_running) {
 			add_damage_from_win(ps, w);
 		}
 
-		if (w->opacity != w->opacity_target) {
+		if (!keep_closing_window && w->opacity != w->opacity_target) {
 			// Run fading
 			if (run_fade(ps, &w, steps)) {
 				*fade_running = true;
@@ -2038,6 +2044,7 @@ static session_t *session_init(int argc, char **argv, Display *dpy,
 				c2_list_postprocess(ps, ps->o.invert_color_list) &&
 				c2_list_postprocess(ps, ps->o.opacity_rules) &&
 				c2_list_postprocess(ps, ps->o.animation_blacklist) &&
+				c2_list_postprocess(ps, ps->o.animation_slide_down) &&
 				c2_list_postprocess(ps, ps->o.rounded_corners_blacklist) &&
 				c2_list_postprocess(ps, ps->o.focus_blacklist))) {
 		log_error("Post-processing of conditionals failed, some of your rules "
@@ -2416,6 +2423,7 @@ static void session_destroy(session_t *ps) {
 	free_wincondlst(&ps->o.paint_blacklist);
 	free_wincondlst(&ps->o.unredir_if_possible_blacklist);
 	free_wincondlst(&ps->o.animation_blacklist);
+	free_wincondlst(&ps->o.animation_slide_down);
 	free_wincondlst(&ps->o.rounded_corners_blacklist);
 
 	// Free tracked atom list

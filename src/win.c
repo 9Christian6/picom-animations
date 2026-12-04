@@ -480,6 +480,10 @@ static void init_animation(session_t *ps, struct managed_win *w) {
 	if (ps->o.wintype_option[w->window_type].animation < OPEN_WINDOW_ANIMATION_INVALID)
 		animation = ps->o.wintype_option[w->window_type].animation;
 
+	w->animation_slide_down = c2_match(ps, w, ps->o.animation_slide_down, NULL);
+	if (w->animation_slide_down)
+		animation = OPEN_WINDOW_ANIMATION_SLIDE_DOWN;
+
 	if (ps->root_desktop_switch_direction != 0) {
 		w->opacity = w->opacity_target;
 
@@ -590,7 +594,9 @@ static void init_animation(session_t *ps, struct managed_win *w) {
 static void init_animation_unmap(session_t *ps, struct managed_win *w) {
 	enum open_window_animation animation;
 
-	if (ps->o.animation_for_unmap_window == OPEN_WINDOW_ANIMATION_AUTO) {
+	if (w->animation_slide_down) {
+		animation = OPEN_WINDOW_ANIMATION_SLIDE_UP;
+	} else if (ps->o.animation_for_unmap_window == OPEN_WINDOW_ANIMATION_AUTO) {
 		animation = ps->o.animation_for_open_window;
 
 		if (w->window_type != WINTYPE_TOOLTIP && w->animation_transient)

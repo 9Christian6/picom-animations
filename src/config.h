@@ -220,6 +220,7 @@ typedef struct options {
 	bool animation_clamping;
 	/// Animation blacklist. A linked list of conditions.
 	c2_lptr_t *animation_blacklist;
+	c2_lptr_t *animation_slide_down;
 	/// TODO: open/close animations
 
 	// === Opacity ===
