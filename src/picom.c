@@ -831,8 +831,8 @@ paint_preprocess(session_t *ps, bool *fade_running, bool *animation_running) {
 			if (!ps->root_desktop_switch_direction) {
 				if (w->state == WSTATE_UNMAPPING ||
 				    w->state == WSTATE_DESTROYING) {
-					if (w->animation_slide_down) {
-						// Keep the window visible until it rolls up.
+					if (w->animation_slide != OPEN_WINDOW_ANIMATION_NONE) {
+						// Keep the window visible until the roll ends.
 						keep_closing_window = w->animation_progress < 1;
 					} else {
 						steps = 0;
@@ -2045,6 +2045,7 @@ static session_t *session_init(int argc, char **argv, Display *dpy,
 				c2_list_postprocess(ps, ps->o.opacity_rules) &&
 				c2_list_postprocess(ps, ps->o.animation_blacklist) &&
 				c2_list_postprocess(ps, ps->o.animation_slide_down) &&
+				c2_list_postprocess(ps, ps->o.animation_slide_up) &&
 				c2_list_postprocess(ps, ps->o.rounded_corners_blacklist) &&
 				c2_list_postprocess(ps, ps->o.focus_blacklist))) {
 		log_error("Post-processing of conditionals failed, some of your rules "
@@ -2424,6 +2425,7 @@ static void session_destroy(session_t *ps) {
 	free_wincondlst(&ps->o.unredir_if_possible_blacklist);
 	free_wincondlst(&ps->o.animation_blacklist);
 	free_wincondlst(&ps->o.animation_slide_down);
+	free_wincondlst(&ps->o.animation_slide_up);
 	free_wincondlst(&ps->o.rounded_corners_blacklist);
 
 	// Free tracked atom list

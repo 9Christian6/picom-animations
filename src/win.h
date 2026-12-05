@@ -16,6 +16,7 @@
 
 #include "c2.h"
 #include "compiler.h"
+#include "config.h"
 #include "list.h"
 #include "region.h"
 #include "render.h"
@@ -173,7 +174,7 @@ struct managed_win {
 	bool in_openclose;
 	/// Whether this window should ignore all animations
 	bool animation_ignore;
-	bool animation_slide_down;
+	enum open_window_animation animation_slide;
 	/// Whether this window was transient when animated on open
 	bool animation_transient;
 	/// Current position and destination, for animation
