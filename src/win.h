@@ -174,7 +174,8 @@ struct managed_win {
 	bool in_openclose;
 	/// Whether this window should ignore all animations
 	bool animation_ignore;
-	enum open_window_animation animation_slide;
+	enum open_window_animation animation_open_override;
+	enum open_window_animation animation_unmap;
 	/// Whether this window was transient when animated on open
 	bool animation_transient;
 	/// Current position and destination, for animation

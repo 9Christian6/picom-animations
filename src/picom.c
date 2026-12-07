@@ -683,6 +683,7 @@ paint_preprocess(session_t *ps, bool *fade_running, bool *animation_running) {
 		const bool was_painted = w->to_paint;
 		const double opacity_old = w->opacity;
 		bool keep_closing_window = false;
+		bool finish_horizontal_close = false;
 
 		// IMPORTANT: These window animation steps must happen before any other
 		// [pre]processing. This is because it changes the window's geometry.
@@ -831,7 +832,11 @@ paint_preprocess(session_t *ps, bool *fade_running, bool *animation_running) {
 			if (!ps->root_desktop_switch_direction) {
 				if (w->state == WSTATE_UNMAPPING ||
 				    w->state == WSTATE_DESTROYING) {
-					if (w->animation_slide != OPEN_WINDOW_ANIMATION_NONE) {
+				if (w->animation_unmap == OPEN_WINDOW_ANIMATION_EXPAND_HORIZONTAL) {
+					keep_closing_window = w->animation_progress < 1;
+					finish_horizontal_close = !keep_closing_window;
+				} else if (w->animation_open_override == OPEN_WINDOW_ANIMATION_SLIDE_UP ||
+				           w->animation_open_override == OPEN_WINDOW_ANIMATION_SLIDE_DOWN) {
 						// Keep the window visible until the roll ends.
 						keep_closing_window = w->animation_progress < 1;
 					} else {
@@ -862,9 +867,12 @@ paint_preprocess(session_t *ps, bool *fade_running, bool *animation_running) {
 			add_damage_from_win(ps, w);
 		}
 
-		if (!keep_closing_window && w->opacity != w->opacity_target) {
+		if (!keep_closing_window && (finish_horizontal_close ||
+		                             w->opacity != w->opacity_target)) {
 			// Run fading
-			if (run_fade(ps, &w, steps)) {
+			if (finish_horizontal_close) {
+				w->opacity = w->opacity_target;
+			} else if (run_fade(ps, &w, steps)) {
 				*fade_running = true;
 			}
 

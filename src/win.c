@@ -467,7 +467,7 @@ static void win_snap_animation(session_t *ps, struct managed_win *w) {
 	add_damage_from_win(ps, w);
 }
 
-static void init_animation(session_t *ps, struct managed_win *w, bool opening) {
+static void init_animation(session_t *ps, struct managed_win *w) {
 	enum open_window_animation animation = ps->o.animation_for_open_window;
 
 	w->animation_ignore = c2_match(ps, w, ps->o.animation_blacklist, NULL);
@@ -480,16 +480,15 @@ static void init_animation(session_t *ps, struct managed_win *w, bool opening) {
 	if (ps->o.wintype_option[w->window_type].animation < OPEN_WINDOW_ANIMATION_INVALID)
 		animation = ps->o.wintype_option[w->window_type].animation;
 
-	w->animation_slide = OPEN_WINDOW_ANIMATION_NONE;
-	if (c2_match(ps, w, ps->o.animation_slide_up, NULL))
-		w->animation_slide = OPEN_WINDOW_ANIMATION_SLIDE_UP;
+	w->animation_open_override = OPEN_WINDOW_ANIMATION_NONE;
+	if (c2_match(ps, w, ps->o.animation_expand_horizontal, NULL))
+		w->animation_open_override = OPEN_WINDOW_ANIMATION_EXPAND_HORIZONTAL;
+	else if (c2_match(ps, w, ps->o.animation_slide_up, NULL))
+		w->animation_open_override = OPEN_WINDOW_ANIMATION_SLIDE_UP;
 	else if (c2_match(ps, w, ps->o.animation_slide_down, NULL))
-		w->animation_slide = OPEN_WINDOW_ANIMATION_SLIDE_DOWN;
-	if (w->animation_slide != OPEN_WINDOW_ANIMATION_NONE)
-		animation = w->animation_slide;
-
-	if (opening && c2_match(ps, w, ps->o.animation_expand_horizontal, NULL))
-		animation = OPEN_WINDOW_ANIMATION_EXPAND_HORIZONTAL;
+		w->animation_open_override = OPEN_WINDOW_ANIMATION_SLIDE_DOWN;
+	if (w->animation_open_override != OPEN_WINDOW_ANIMATION_NONE)
+		animation = w->animation_open_override;
 
 	if (ps->root_desktop_switch_direction != 0) {
 		w->opacity = w->opacity_target;
@@ -608,9 +607,9 @@ static void init_animation(session_t *ps, struct managed_win *w, bool opening) {
 static void init_animation_unmap(session_t *ps, struct managed_win *w) {
 	enum open_window_animation animation;
 
-	if (w->animation_slide == OPEN_WINDOW_ANIMATION_SLIDE_UP) {
+	if (w->animation_open_override == OPEN_WINDOW_ANIMATION_SLIDE_UP) {
 		animation = OPEN_WINDOW_ANIMATION_SLIDE_DOWN;
-	} else if (w->animation_slide == OPEN_WINDOW_ANIMATION_SLIDE_DOWN) {
+	} else if (w->animation_open_override == OPEN_WINDOW_ANIMATION_SLIDE_DOWN) {
 		animation = OPEN_WINDOW_ANIMATION_SLIDE_UP;
 	} else if (ps->o.animation_for_unmap_window == OPEN_WINDOW_ANIMATION_AUTO) {
 		animation = ps->o.animation_for_open_window;
@@ -620,6 +619,9 @@ static void init_animation_unmap(session_t *ps, struct managed_win *w) {
 
 		if (ps->o.wintype_option[w->window_type].animation < OPEN_WINDOW_ANIMATION_INVALID)
 			animation = ps->o.wintype_option[w->window_type].animation;
+
+		if (w->animation_open_override == OPEN_WINDOW_ANIMATION_EXPAND_HORIZONTAL)
+			animation = w->animation_open_override;
 
 		if (animation == OPEN_WINDOW_ANIMATION_SLIDE_UP)
 			animation = OPEN_WINDOW_ANIMATION_SLIDE_DOWN;
@@ -651,6 +653,8 @@ static void init_animation_unmap(session_t *ps, struct managed_win *w) {
 
 	if (w->animation_ignore)
 		animation = OPEN_WINDOW_ANIMATION_NONE;
+
+	w->animation_unmap = animation;
 
 	switch (animation) {
 	case OPEN_WINDOW_ANIMATION_AUTO:
@@ -798,7 +802,7 @@ void win_process_update_flags(session_t *ps, struct managed_win *w) {
 		if (ps->o.animations && !w->animation_ignore &&
 		    ps->o.wintype_option[w->window_type].animation != 0) {
 			if (w->state == WSTATE_MAPPED) {
-				init_animation(ps, w, false);
+				init_animation(ps, w);
 
 				w->animation_center_x = w->animation_dest_center_x =
 				    w->pending_g.x + w->pending_g.width * 0.5;
@@ -812,7 +816,7 @@ void win_process_update_flags(session_t *ps, struct managed_win *w) {
 
 			} else if (!was_visible) {
 				// Set window-open animation
-				init_animation(ps, w, true);
+				init_animation(ps, w);
 
 				w->animation_dest_center_x =
 				    w->pending_g.x + w->pending_g.width * 0.5;
@@ -1532,12 +1536,14 @@ void win_update_opacity_rule(session_t *ps, struct managed_win *w) {
  */
 void win_on_factor_change(session_t *ps, struct managed_win *w) {
 	log_debug("Window %#010x (%s) factor change", w->base.id, w->name);
-	bool was_animation_ignored = w->animation_ignore;
-	w->animation_ignore = c2_match(ps, w, ps->o.animation_blacklist, NULL);
-	if (w->animation_ignore && !was_animation_ignored && win_is_real_visible(w)) {
-		// WM_CLASS/role can arrive after the first geometry update. Snap an
-		// already-started zoom instead of leaving the preview scaled to zero.
-		win_snap_animation(ps, w);
+	// A closing frame can lose its client before the transition finishes.
+	if (win_is_real_visible(w)) {
+		bool was_animation_ignored = w->animation_ignore;
+		w->animation_ignore = c2_match(ps, w, ps->o.animation_blacklist, NULL);
+		if (w->animation_ignore && !was_animation_ignored) {
+			// Late window properties can identify an excluded preview.
+			win_snap_animation(ps, w);
+		}
 	}
 	// Focus needs to be updated first, as other rules might depend on the focused
 	// state of the window
@@ -2719,6 +2725,7 @@ void unmap_win_start(session_t *ps, struct managed_win *w) {
 	w->opacity_target_old = fmax(w->opacity_target, w->opacity_target_old);
 	w->opacity_target = win_calc_opacity_target(ps, w);
 
+	w->animation_unmap = OPEN_WINDOW_ANIMATION_NONE;
 	if (ps->o.animations && !w->animation_ignore &&
 	    ps->o.animation_for_unmap_window != OPEN_WINDOW_ANIMATION_NONE &&
 	    ps->o.wintype_option[w->window_type].animation != 0) {
