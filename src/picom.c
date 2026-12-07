@@ -833,7 +833,9 @@ paint_preprocess(session_t *ps, bool *fade_running, bool *animation_running) {
 				if (w->state == WSTATE_UNMAPPING ||
 				    w->state == WSTATE_DESTROYING) {
 				if (w->animation_unmap == OPEN_WINDOW_ANIMATION_EXPAND_HORIZONTAL) {
-					keep_closing_window = w->animation_progress < 1;
+					// Once the width rounds to zero, there is nothing left to draw.
+					keep_closing_window =
+					    w->g.width > 0 && w->animation_progress < 1;
 					finish_horizontal_close = !keep_closing_window;
 				} else if (w->animation_open_override == OPEN_WINDOW_ANIMATION_SLIDE_UP ||
 				           w->animation_open_override == OPEN_WINDOW_ANIMATION_SLIDE_DOWN) {
