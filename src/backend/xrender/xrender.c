@@ -862,6 +862,20 @@ set_image_property(backend_t *base, enum image_properties op, void *image, void 
 	return default_set_image_property(base, op, image, args);
 }
 
+static void *copy_image(backend_t *base, const void *image_data) {
+	struct xrender_image *copy = clone_image(base, image_data, NULL);
+	auto inner = (struct _xrender_image_data_inner *)copy->base.inner;
+	region_t region;
+	pixman_region32_init_rect(&region, 0, 0, (uint)inner->width, (uint)inner->height);
+	bool copied = decouple_image(base, &copy->base, &region);
+	pixman_region32_fini(&region);
+	if (!copied) {
+		release_image(base, copy);
+		return NULL;
+	}
+	return copy;
+}
+
 struct backend_operations xrender_ops = {
     .init = backend_xrender_init,
     .deinit = deinit,
@@ -880,6 +894,7 @@ struct backend_operations xrender_ops = {
 
     .image_op = image_op,
     .clone_image = clone_image,
+    .copy_image = copy_image,
     .set_image_property = set_image_property,
     .create_blur_context = create_blur_context,
     .destroy_blur_context = destroy_blur_context,

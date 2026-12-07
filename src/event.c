@@ -606,6 +606,7 @@ static inline void repair_win(session_t *ps, struct managed_win *w) {
 	log_trace("Mark window %#010x (%s) as having received damage", w->base.id, w->name);
 	w->ever_damaged = true;
 	w->pixmap_damaged = true;
+	w->close_image_stale = true;
 
 	// Why care about damage when screen is unredirected?
 	// We will force full-screen repaint on redirection.

@@ -1887,6 +1887,12 @@ static inline void gl_image_decouple(backend_t *base, struct backend_image *img)
 	inner->refcount--;
 }
 
+void *gl_copy_image(backend_t *base, const void *image_data) {
+	struct backend_image *copy = default_clone_image(base, image_data, NULL);
+	gl_image_decouple(base, copy);
+	return copy;
+}
+
 static void gl_image_apply_alpha(backend_t *base, struct backend_image *img,
                                  const region_t *reg_op, double alpha) {
 	// Result color = 0 (GL_ZERO) + alpha (GL_CONSTANT_ALPHA) * original color

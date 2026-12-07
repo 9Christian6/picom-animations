@@ -343,6 +343,7 @@ static inline bool win_bind_pixmap(struct backend_base *b, struct managed_win *w
 	}
 
 	win_clear_flags(w, WIN_FLAGS_PIXMAP_NONE);
+	w->close_image_stale = true;
 	return true;
 }
 
@@ -381,6 +382,10 @@ void win_release_images(struct backend_base *backend, struct managed_win *w) {
 	if (!win_check_flags_all(w, WIN_FLAGS_SHADOW_NONE)) {
 		assert(!win_check_flags_all(w, WIN_FLAGS_SHADOW_STALE));
 		win_release_shadow(backend, w);
+	}
+	if (w->close_image) {
+		backend->ops->release_image(backend, w->close_image);
+		w->close_image = NULL;
 	}
 }
 
@@ -604,7 +609,8 @@ static void init_animation(session_t *ps, struct managed_win *w) {
 	}
 }
 
-static void init_animation_unmap(session_t *ps, struct managed_win *w) {
+static enum open_window_animation
+win_get_unmap_animation(const session_t *ps, const struct managed_win *w) {
 	enum open_window_animation animation;
 
 	if (w->animation_open_override == OPEN_WINDOW_ANIMATION_SLIDE_UP) {
@@ -644,6 +650,32 @@ static void init_animation_unmap(session_t *ps, struct managed_win *w) {
 			animation = ps->o.wintype_option[w->window_type].animation_unmap;
 	}
 
+	return animation;
+}
+
+void win_cache_close_image(session_t *ps, struct managed_win *w) {
+	auto backend = ps->backend_data;
+	if (!ps->o.animations || w->animation_ignore || !win_is_real_visible(w) ||
+	    !backend->ops->copy_image ||
+	    ps->o.animation_for_unmap_window == OPEN_WINDOW_ANIMATION_NONE ||
+	    ps->o.wintype_option[w->window_type].animation == OPEN_WINDOW_ANIMATION_NONE ||
+	    win_get_unmap_animation(ps, w) != OPEN_WINDOW_ANIMATION_EXPAND_HORIZONTAL ||
+	    (!w->close_image_stale && w->close_image)) {
+		return;
+	}
+
+	void *image = backend->ops->copy_image(backend, w->win_image);
+	if (image) {
+		if (w->close_image) {
+			backend->ops->release_image(backend, w->close_image);
+		}
+		w->close_image = image;
+		w->close_image_stale = false;
+	}
+}
+
+static void init_animation_unmap(session_t *ps, struct managed_win *w) {
+	enum open_window_animation animation = win_get_unmap_animation(ps, w);
 	if (ps->root_desktop_switch_direction != 0) {
 		if (ps->o.animation_for_workspace_switch_out == OPEN_WINDOW_ANIMATION_AUTO)
 			animation = OPEN_WINDOW_ANIMATION_SLIDE_OUT;
@@ -2438,6 +2470,10 @@ static void unmap_win_finish(session_t *ps, struct managed_win *w) {
 			win_release_pixmap(ps->backend_data, w);
 			win_release_oldpixmap(ps->backend_data, w);
 		}
+		if (w->close_image) {
+			ps->backend_data->ops->release_image(ps->backend_data, w->close_image);
+			w->close_image = NULL;
+		}
 	} else {
 		assert(!w->win_image);
 		assert(!w->old_win_image);
@@ -2730,6 +2766,13 @@ void unmap_win_start(session_t *ps, struct managed_win *w) {
 	    ps->o.animation_for_unmap_window != OPEN_WINDOW_ANIMATION_NONE &&
 	    ps->o.wintype_option[w->window_type].animation != 0) {
 		init_animation_unmap(ps, w);
+
+		if (w->animation_unmap == OPEN_WINDOW_ANIMATION_EXPAND_HORIZONTAL &&
+		    w->win_image && w->close_image) {
+			ps->backend_data->ops->release_image(ps->backend_data, w->win_image);
+			w->win_image = w->close_image;
+			w->close_image = NULL;
+		}
 
 		double x_dist = w->animation_dest_center_x - w->animation_center_x;
 		double y_dist = w->animation_dest_center_y - w->animation_center_y;

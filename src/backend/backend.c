@@ -250,6 +250,8 @@ void paint_all_new(session_t *ps, struct managed_win *t, bool ignore_damage) {
 		assert(!(w->flags & WIN_FLAGS_PIXMAP_STALE));
 		assert(!(w->flags & WIN_FLAGS_PIXMAP_NONE));
 
+		win_cache_close_image(ps, w);
+
 		// The bounding shape of the window, in global/target coordinates
 		// reminder: bounding shape contains the WM frame
 		auto reg_bound = win_get_bounding_shape_global_by_val(w);

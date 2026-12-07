@@ -267,6 +267,9 @@ struct backend_operations {
 	void *(*clone_image)(backend_t *base, const void *image_data,
 	                     const region_t *reg_visible);
 
+	/// Copy the pixels into independent storage for use after the X window goes away.
+	void *(*copy_image)(backend_t *base, const void *image_data);
+
 	/// Create a blur context that can be used to call `blur`
 	void *(*create_blur_context)(backend_t *base, enum blur_method, void *args);
 	/// Destroy a blur context

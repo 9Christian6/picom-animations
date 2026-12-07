@@ -176,6 +176,9 @@ struct managed_win {
 	bool animation_ignore;
 	enum open_window_animation animation_open_override;
 	enum open_window_animation animation_unmap;
+	/// Independent copy of the last painted image for a horizontal close.
+	void *close_image;
+	bool close_image_stale;
 	/// Whether this window was transient when animated on open
 	bool animation_transient;
 	/// Current position and destination, for animation
@@ -302,6 +305,7 @@ struct managed_win {
 /// Process pending updates/images flags on a window. Has to be called in X critical
 /// section
 void win_process_update_flags(session_t *ps, struct managed_win *w);
+void win_cache_close_image(session_t *ps, struct managed_win *w);
 void win_process_image_flags(session_t *ps, struct managed_win *w);
 /// Bind a shadow to the window, with color `c` and shadow kernel `kernel`
 bool win_bind_shadow(struct backend_base *b, struct managed_win *w, struct color c,
