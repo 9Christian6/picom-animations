@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2019, Yuxuan Shui <yshuiv7@gmail.com>
 
+#include <limits.h>
 #include <stdio.h>
 
 #include <X11/Xlibint.h>
@@ -432,6 +433,69 @@ static inline void ev_expose(session_t *ps, xcb_expose_event_t *ev) {
 	}
 }
 
+static int root_workspace_number(session_t *ps, int desktop) {
+	auto names = x_get_prop(ps->c, ps->root, ps->atoms->a_NET_DESKTOP_NAMES, INT_MAX,
+	                        ps->atoms->aUTF8_STRING, 8);
+	const char *name = names.ptr;
+	size_t remaining = names.nitems;
+	for (int index = 0; index < desktop && remaining > 0; index++) {
+		size_t length = strnlen(name, remaining);
+		size_t entry_size = length < remaining ? length + 1 : remaining;
+		name += entry_size;
+		remaining -= entry_size;
+	}
+
+	int number = -1;
+	// i3 uses names like "4" and "4: terminal" for the same workspace number.
+	if (remaining > 0 && name[0] >= '0' && name[0] <= '9') {
+		number = 0;
+		while (remaining > 0 && *name >= '0' && *name <= '9') {
+			int digit = *name++ - '0';
+			remaining--;
+			if (number > (INT_MAX - digit) / 10) {
+				number = -1;
+				break;
+			}
+			number = number * 10 + digit;
+		}
+		if (remaining > 0 && *name != '\0' && *name != ':') {
+			number = -1;
+		}
+	}
+	free_winprop(&names);
+	return number;
+}
+
+void update_root_desktop(session_t *ps, bool detect_switch) {
+	auto prop = x_get_prop(ps->c, ps->root, ps->atoms->a_NET_CURRENT_DESKTOP, 1L,
+	                       XCB_ATOM_CARDINAL, 32);
+	int desktop = prop.nitems && *prop.c32 <= INT_MAX ? (int)*prop.c32 : -1;
+	free_winprop(&prop);
+	if (desktop < 0) {
+		return;
+	}
+
+	int workspace = root_workspace_number(ps, desktop);
+	if (detect_switch) {
+		if (ps->workspace_switch_hint && ev_time() < ps->workspace_switch_hint_deadline) {
+			ps->root_desktop_switch_direction = ps->workspace_switch_hint;
+			if (desktop == ps->workspace_switch_hint_desktop) {
+				ps->workspace_switch_hint = 0;
+			}
+		} else if (desktop != ps->root_desktop_num) {
+			ps->root_desktop_switch_direction = ps->root_desktop_num - desktop;
+		} else if (workspace >= 0 && ps->root_workspace_num >= 0 &&
+		           workspace != ps->root_workspace_num) {
+			// A newly created i3 workspace can take the previous workspace's
+			// EWMH slot. Use the workspace numbers to choose the direction.
+			ps->root_desktop_switch_direction = ps->root_workspace_num - workspace;
+		}
+		// Repeated notifications of the same workspace keep the current direction.
+	}
+	ps->root_desktop_num = desktop;
+	ps->root_workspace_num = workspace;
+}
+
 static inline void ev_property_notify(session_t *ps, xcb_property_notify_event_t *ev) {
 	if (unlikely(log_get_level_tls() <= LOG_LEVEL_TRACE)) {
 		// Print out changed atom
@@ -449,27 +513,10 @@ static inline void ev_property_notify(session_t *ps, xcb_property_notify_event_t
 	}
 
 	if (ps->root == ev->window) {
-		// If desktop number property changes
-		if (ev->atom == ps->atoms->a_NET_CURRENT_DESKTOP) {
-			auto prop = x_get_prop(ps->c, ps->root, ps->atoms->a_NET_CURRENT_DESKTOP,
-							1L, XCB_ATOM_CARDINAL, 32);
-
-			if (prop.nitems) {
-				int desktop = (int)*prop.c32;
-				if (ps->workspace_switch_hint &&
-				    ev_time() < ps->workspace_switch_hint_deadline) {
-					ps->root_desktop_switch_direction = ps->workspace_switch_hint;
-					if (desktop == ps->workspace_switch_hint_desktop) {
-						ps->workspace_switch_hint = 0;
-					}
-				} else if (desktop != ps->root_desktop_num) {
-					ps->root_desktop_switch_direction = ps->root_desktop_num - desktop;
-				}
-				// Repeated notifications of the same desktop can arrive in one
-				// batch. Keep the current slide direction until rendering ends.
-				ps->root_desktop_num = desktop;
-			}
-			free_winprop(&prop);
+		// i3 updates the index and names separately when creating or removing a workspace.
+		if (ev->atom == ps->atoms->a_NET_CURRENT_DESKTOP ||
+		    ev->atom == ps->atoms->a_NET_DESKTOP_NAMES) {
+			update_root_desktop(ps, true);
 		}
 
 		if (ps->o.use_ewmh_active_win && ps->atoms->a_NET_ACTIVE_WINDOW == ev->atom) {

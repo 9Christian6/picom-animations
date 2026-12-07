@@ -575,13 +575,8 @@ static void configure_root(session_t *ps) {
 	ps->root_width = r->width;
 	ps->root_height = r->height;
 
-	auto prop = x_get_prop(ps->c, ps->root, ps->atoms->a_NET_CURRENT_DESKTOP, 1L,
-	                       XCB_ATOM_CARDINAL, 32);
-
 	ps->root_desktop_switch_direction = 0;
-	if (prop.nitems) {
-		ps->root_desktop_num = (int)*prop.c32;
-	}
+	update_root_desktop(ps, false);
 
 	rebuild_screen_reg(ps);
 	rebuild_shadow_exclude_reg(ps);
@@ -1798,6 +1793,7 @@ static session_t *session_init(int argc, char **argv, Display *dpy,
 	    .root = XCB_NONE,
 	    .root_height = 0,
 	    .root_width = 0,
+	    .root_workspace_num = -1,
 	    // .root_damage = XCB_NONE,
 	    .overlay = XCB_NONE,
 	    .root_tile_fill = false,
@@ -2149,12 +2145,7 @@ static session_t *session_init(int argc, char **argv, Display *dpy,
 		ps->xinerama_exists = ext_info && ext_info->present;
 	}
 
-	auto prop = x_get_prop(ps->c, ps->root, ps->atoms->a_NET_CURRENT_DESKTOP, 1L,
-			XCB_ATOM_CARDINAL, 32);
-
-	if (prop.nitems) {
-		ps->root_desktop_num = (int)*prop.c32;
-	}
+	update_root_desktop(ps, false);
 
 	rebuild_screen_reg(ps);
 

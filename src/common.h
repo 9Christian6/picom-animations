@@ -186,6 +186,8 @@ typedef struct session {
 	int root_width;
 	/// Current desktop number of root window
 	int root_desktop_num;
+	/// Workspace number from the current desktop's name, or -1 if unavailable.
+	int root_workspace_num;
 	/// Desktop switch direction
 	int root_desktop_switch_direction;
 	/// Short-lived hint for restoring a workspace on an unfocused output.

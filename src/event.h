@@ -6,3 +6,4 @@
 #include "common.h"
 
 void ev_handle(session_t *ps, xcb_generic_event_t *ev);
+void update_root_desktop(session_t *ps, bool detect_switch);
