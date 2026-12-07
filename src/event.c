@@ -477,20 +477,26 @@ void update_root_desktop(session_t *ps, bool detect_switch) {
 
 	int workspace = root_workspace_number(ps, desktop);
 	if (detect_switch) {
+		int direction = 0;
 		if (ps->workspace_switch_hint && ev_time() < ps->workspace_switch_hint_deadline) {
-			ps->root_desktop_switch_direction = ps->workspace_switch_hint;
+			direction = ps->workspace_switch_hint;
 			if (desktop == ps->workspace_switch_hint_desktop) {
 				ps->workspace_switch_hint = 0;
 			}
 		} else if (desktop != ps->root_desktop_num) {
-			ps->root_desktop_switch_direction = ps->root_desktop_num - desktop;
+			direction = ps->root_desktop_num - desktop;
 		} else if (workspace >= 0 && ps->root_workspace_num >= 0 &&
 		           workspace != ps->root_workspace_num) {
 			// A newly created i3 workspace can take the previous workspace's
 			// EWMH slot. Use the workspace numbers to choose the direction.
-			ps->root_desktop_switch_direction = ps->root_workspace_num - workspace;
+			direction = ps->root_workspace_num - workspace;
 		}
 		// Repeated notifications of the same workspace keep the current direction.
+		if (direction) {
+			ps->root_desktop_switch_direction = direction;
+			ps->workspace_remap_direction = direction;
+			ps->workspace_remap_deadline = ev_time() + 0.25;
+		}
 	}
 	ps->root_desktop_num = desktop;
 	ps->root_workspace_num = workspace;

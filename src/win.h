@@ -174,6 +174,8 @@ struct managed_win {
 	bool in_openclose;
 	/// Whether this window should ignore all animations
 	bool animation_ignore;
+	/// The previous unmap was part of a workspace switch.
+	bool hidden_by_workspace_switch;
 	enum open_window_animation animation_open_override;
 	enum open_window_animation animation_unmap;
 	/// Independent copy of the last painted image for a horizontal close.

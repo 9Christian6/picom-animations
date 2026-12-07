@@ -472,7 +472,7 @@ static void win_snap_animation(session_t *ps, struct managed_win *w) {
 	add_damage_from_win(ps, w);
 }
 
-static void init_animation(session_t *ps, struct managed_win *w) {
+static void init_animation(session_t *ps, struct managed_win *w, int workspace_direction) {
 	enum open_window_animation animation = ps->o.animation_for_open_window;
 
 	w->animation_ignore = c2_match(ps, w, ps->o.animation_blacklist, NULL);
@@ -495,7 +495,7 @@ static void init_animation(session_t *ps, struct managed_win *w) {
 	if (w->animation_open_override != OPEN_WINDOW_ANIMATION_NONE)
 		animation = w->animation_open_override;
 
-	if (ps->root_desktop_switch_direction != 0) {
+	if (workspace_direction != 0) {
 		w->opacity = w->opacity_target;
 
 		if (ps->o.animation_for_workspace_switch_in == OPEN_WINDOW_ANIMATION_AUTO)
@@ -589,7 +589,7 @@ static void init_animation(session_t *ps, struct managed_win *w) {
 		// Horizontal workspace switch: animate from left/right
 		w->animation_center_x =
 		    w->pending_g.x + w->pending_g.width * 0.5 -
-		    ps->root_width * (ps->root_desktop_switch_direction > 0 ? 1 : -1);
+		    ps->root_width * (workspace_direction > 0 ? 1 : -1);
 		w->animation_center_y = w->pending_g.y + w->pending_g.height * 0.5;
 		w->animation_w = w->pending_g.width;
 		w->animation_h = w->pending_g.height;
@@ -599,7 +599,7 @@ static void init_animation(session_t *ps, struct managed_win *w) {
 		// Horizontal workspace switch: animate to left/right
 		w->animation_dest_center_x =
 		    w->pending_g.x + w->pending_g.width * 0.5 -
-		    ps->root_width * (ps->root_desktop_switch_direction > 0 ? -1 : 1);
+		    ps->root_width * (workspace_direction > 0 ? -1 : 1);
 		w->animation_dest_center_y = w->pending_g.y + w->pending_g.height * 0.5;
 		w->animation_dest_w = w->pending_g.width;
 		w->animation_dest_h = w->pending_g.height;
@@ -793,11 +793,13 @@ void win_process_update_flags(session_t *ps, struct managed_win *w) {
 	// Whether the window was visible before we process the mapped flag. i.e. is the
 	// window just mapped.
 	bool was_visible = win_is_real_visible(w);
+	bool returning_to_workspace = w->hidden_by_workspace_switch;
 	log_trace("Processing flags for window %#010x (%s), was visible: %d", w->base.id,
 	          w->name, was_visible);
 
 	if (win_check_flags_all(w, WIN_FLAGS_MAPPED)) {
 		map_win_start(ps, w);
+		w->hidden_by_workspace_switch = false;
 		win_clear_flags(w, WIN_FLAGS_MAPPED);
 	}
 
@@ -834,7 +836,7 @@ void win_process_update_flags(session_t *ps, struct managed_win *w) {
 		if (ps->o.animations && !w->animation_ignore &&
 		    ps->o.wintype_option[w->window_type].animation != 0) {
 			if (w->state == WSTATE_MAPPED) {
-				init_animation(ps, w);
+				init_animation(ps, w, ps->root_desktop_switch_direction);
 
 				w->animation_center_x = w->animation_dest_center_x =
 				    w->pending_g.x + w->pending_g.width * 0.5;
@@ -847,8 +849,12 @@ void win_process_update_flags(session_t *ps, struct managed_win *w) {
 				w->g = w->pending_g;
 
 			} else if (!was_visible) {
-				// Set window-open animation
-				init_animation(ps, w);
+				int direction = ps->root_desktop_switch_direction;
+				if (!direction && returning_to_workspace &&
+				    ev_time() < ps->workspace_remap_deadline) {
+					direction = ps->workspace_remap_direction;
+				}
+				init_animation(ps, w, direction);
 
 				w->animation_dest_center_x =
 				    w->pending_g.x + w->pending_g.width * 0.5;
@@ -2758,6 +2764,7 @@ void unmap_win_start(session_t *ps, struct managed_win *w) {
 
 	w->a.map_state = XCB_MAP_STATE_UNMAPPED;
 	w->state = WSTATE_UNMAPPING;
+	w->hidden_by_workspace_switch = ps->root_desktop_switch_direction != 0;
 	w->opacity_target_old = fmax(w->opacity_target, w->opacity_target_old);
 	w->opacity_target = win_calc_opacity_target(ps, w);
 

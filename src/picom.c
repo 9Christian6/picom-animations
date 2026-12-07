@@ -576,6 +576,7 @@ static void configure_root(session_t *ps) {
 	ps->root_height = r->height;
 
 	ps->root_desktop_switch_direction = 0;
+	ps->workspace_remap_deadline = 0;
 	update_root_desktop(ps, false);
 
 	rebuild_screen_reg(ps);
