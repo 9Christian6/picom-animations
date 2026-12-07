@@ -467,7 +467,7 @@ static void win_snap_animation(session_t *ps, struct managed_win *w) {
 	add_damage_from_win(ps, w);
 }
 
-static void init_animation(session_t *ps, struct managed_win *w) {
+static void init_animation(session_t *ps, struct managed_win *w, bool opening) {
 	enum open_window_animation animation = ps->o.animation_for_open_window;
 
 	w->animation_ignore = c2_match(ps, w, ps->o.animation_blacklist, NULL);
@@ -487,6 +487,9 @@ static void init_animation(session_t *ps, struct managed_win *w) {
 		w->animation_slide = OPEN_WINDOW_ANIMATION_SLIDE_DOWN;
 	if (w->animation_slide != OPEN_WINDOW_ANIMATION_NONE)
 		animation = w->animation_slide;
+
+	if (opening && c2_match(ps, w, ps->o.animation_expand_horizontal, NULL))
+		animation = OPEN_WINDOW_ANIMATION_EXPAND_HORIZONTAL;
 
 	if (ps->root_desktop_switch_direction != 0) {
 		w->opacity = w->opacity_target;
@@ -537,6 +540,13 @@ static void init_animation(session_t *ps, struct managed_win *w) {
 		w->animation_center_y = w->pending_g.y + w->pending_g.height * 0.5;
 		w->animation_w = w->pending_g.width;
 		w->animation_h = 0;
+		break;
+	}
+	case OPEN_WINDOW_ANIMATION_EXPAND_HORIZONTAL: {
+		w->animation_center_x = w->pending_g.x + w->pending_g.width * 0.5;
+		w->animation_center_y = w->pending_g.y + w->pending_g.height * 0.5;
+		w->animation_w = 0;
+		w->animation_h = w->pending_g.height;
 		break;
 	}
 	case OPEN_WINDOW_ANIMATION_SLIDE_UP: {        // Slide up the image, without
@@ -681,6 +691,13 @@ static void init_animation_unmap(session_t *ps, struct managed_win *w) {
 		w->animation_dest_h = 0;
 		break;
 	}
+	case OPEN_WINDOW_ANIMATION_EXPAND_HORIZONTAL: {
+		w->animation_dest_center_x = w->pending_g.x + w->pending_g.width * 0.5;
+		w->animation_dest_center_y = w->pending_g.y + w->pending_g.height * 0.5;
+		w->animation_dest_w = 0;
+		w->animation_dest_h = w->pending_g.height;
+		break;
+	}
 	case OPEN_WINDOW_ANIMATION_SLIDE_UP: {        // Slide up the image, without
 		                                      // changing its location
 		w->animation_dest_center_x = w->pending_g.x + w->pending_g.width * 0.5;
@@ -781,7 +798,7 @@ void win_process_update_flags(session_t *ps, struct managed_win *w) {
 		if (ps->o.animations && !w->animation_ignore &&
 		    ps->o.wintype_option[w->window_type].animation != 0) {
 			if (w->state == WSTATE_MAPPED) {
-				init_animation(ps, w);
+				init_animation(ps, w, false);
 
 				w->animation_center_x = w->animation_dest_center_x =
 				    w->pending_g.x + w->pending_g.width * 0.5;
@@ -795,7 +812,7 @@ void win_process_update_flags(session_t *ps, struct managed_win *w) {
 
 			} else if (!was_visible) {
 				// Set window-open animation
-				init_animation(ps, w);
+				init_animation(ps, w, true);
 
 				w->animation_dest_center_x =
 				    w->pending_g.x + w->pending_g.width * 0.5;

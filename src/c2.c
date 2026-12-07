@@ -120,6 +120,7 @@ struct _c2_l {
 	       C2_L_PBDW,
 	       C2_L_PFULLSCREEN,
 	       C2_L_POVREDIR,
+	       C2_L_PREPARENTED,
 	       C2_L_PARGB,
 	       C2_L_PFOCUSED,
 	       C2_L_PWMWIN,
@@ -197,6 +198,7 @@ static const c2_predef_t C2_PREDEFS[] = {
     [C2_L_PBDW] = {"border_width", C2_L_TCARDINAL, 0},
     [C2_L_PFULLSCREEN] = {"fullscreen", C2_L_TCARDINAL, 0},
     [C2_L_POVREDIR] = {"override_redirect", C2_L_TCARDINAL, 0},
+    [C2_L_PREPARENTED] = {"reparented", C2_L_TCARDINAL, 0},
     [C2_L_PARGB] = {"argb", C2_L_TCARDINAL, 0},
     [C2_L_PFOCUSED] = {"focused", C2_L_TCARDINAL, 0},
     [C2_L_PWMWIN] = {"wmwin", C2_L_TCARDINAL, 0},
@@ -1356,6 +1358,10 @@ static inline void c2_match_once_leaf(session_t *ps, const struct managed_win *w
 				predef_target = win_is_fullscreen(ps, w);
 				break;
 			case C2_L_POVREDIR: predef_target = w->a.override_redirect; break;
+			case C2_L_PREPARENTED:
+				predef_target = w->client_win != XCB_NONE &&
+				                w->client_win != w->base.id;
+				break;
 			case C2_L_PARGB: predef_target = win_has_alpha(w); break;
 			case C2_L_PFOCUSED:
 				predef_target = win_is_focused_raw(ps, w);

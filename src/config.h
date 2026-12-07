@@ -43,6 +43,7 @@ enum open_window_animation {
 	OPEN_WINDOW_ANIMATION_FLYIN,
 	OPEN_WINDOW_ANIMATION_ZOOM,
 	OPEN_WINDOW_ANIMATION_SQUEEZE,
+	OPEN_WINDOW_ANIMATION_EXPAND_HORIZONTAL,
 	OPEN_WINDOW_ANIMATION_SLIDE_UP,
 	OPEN_WINDOW_ANIMATION_SLIDE_DOWN,
 	OPEN_WINDOW_ANIMATION_SLIDE_LEFT,
@@ -220,6 +221,7 @@ typedef struct options {
 	bool animation_clamping;
 	/// Animation blacklist. A linked list of conditions.
 	c2_lptr_t *animation_blacklist;
+	c2_lptr_t *animation_expand_horizontal;
 	c2_lptr_t *animation_slide_down;
 	c2_lptr_t *animation_slide_up;
 	/// TODO: open/close animations

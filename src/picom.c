@@ -2044,6 +2044,7 @@ static session_t *session_init(int argc, char **argv, Display *dpy,
 				c2_list_postprocess(ps, ps->o.invert_color_list) &&
 				c2_list_postprocess(ps, ps->o.opacity_rules) &&
 				c2_list_postprocess(ps, ps->o.animation_blacklist) &&
+				c2_list_postprocess(ps, ps->o.animation_expand_horizontal) &&
 				c2_list_postprocess(ps, ps->o.animation_slide_down) &&
 				c2_list_postprocess(ps, ps->o.animation_slide_up) &&
 				c2_list_postprocess(ps, ps->o.rounded_corners_blacklist) &&
@@ -2424,6 +2425,7 @@ static void session_destroy(session_t *ps) {
 	free_wincondlst(&ps->o.paint_blacklist);
 	free_wincondlst(&ps->o.unredir_if_possible_blacklist);
 	free_wincondlst(&ps->o.animation_blacklist);
+	free_wincondlst(&ps->o.animation_expand_horizontal);
 	free_wincondlst(&ps->o.animation_slide_down);
 	free_wincondlst(&ps->o.animation_slide_up);
 	free_wincondlst(&ps->o.rounded_corners_blacklist);
