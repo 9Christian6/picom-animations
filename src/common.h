@@ -188,6 +188,10 @@ typedef struct session {
 	int root_desktop_num;
 	/// Desktop switch direction
 	int root_desktop_switch_direction;
+	/// Short-lived hint for restoring a workspace on an unfocused output.
+	int workspace_switch_hint;
+	int workspace_switch_hint_desktop;
+	double workspace_switch_hint_deadline;
 	// Damage of root window.
 	// Damage root_damage;
 	/// X Composite overlay window.

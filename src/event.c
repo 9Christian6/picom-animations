@@ -455,9 +455,21 @@ static inline void ev_property_notify(session_t *ps, xcb_property_notify_event_t
 							1L, XCB_ATOM_CARDINAL, 32);
 
 			if (prop.nitems) {
-				ps->root_desktop_switch_direction = -((int)*prop.c32 - ps->root_desktop_num);
-				ps->root_desktop_num = (int)*prop.c32;
+				int desktop = (int)*prop.c32;
+				if (ps->workspace_switch_hint &&
+				    ev_time() < ps->workspace_switch_hint_deadline) {
+					ps->root_desktop_switch_direction = ps->workspace_switch_hint;
+					if (desktop == ps->workspace_switch_hint_desktop) {
+						ps->workspace_switch_hint = 0;
+					}
+				} else if (desktop != ps->root_desktop_num) {
+					ps->root_desktop_switch_direction = ps->root_desktop_num - desktop;
+				}
+				// Repeated notifications of the same desktop can arrive in one
+				// batch. Keep the current slide direction until rendering ends.
+				ps->root_desktop_num = desktop;
 			}
+			free_winprop(&prop);
 		}
 
 		if (ps->o.use_ewmh_active_win && ps->atoms->a_NET_ACTIVE_WINDOW == ev->atom) {
@@ -736,6 +748,18 @@ void ev_handle(session_t *ps, xcb_generic_event_t *ev) {
 	case PropertyNotify:
 		ev_property_notify(ps, (xcb_property_notify_event_t *)ev);
 		break;
+	case ClientMessage | 0x80: {
+		auto message = (xcb_client_message_event_t *)ev;
+		auto direction = message->data.data32[0];
+		if (message->window == ps->root &&
+		    message->type == ps->atoms->a_PICOM_WORKSPACE_SWITCH &&
+		    message->format == 32 && (direction == 1 || direction == 2)) {
+			ps->workspace_switch_hint = direction == 1 ? 1 : -1;
+			ps->workspace_switch_hint_desktop = ps->root_desktop_num;
+			ps->workspace_switch_hint_deadline = ev_time() + 0.5;
+		}
+		break;
+	}
 	case SelectionClear:
 		ev_selection_clear(ps, (xcb_selection_clear_event_t *)ev);
 		break;
