@@ -669,6 +669,9 @@ paint_preprocess(session_t *ps, bool *fade_running, bool *animation_running) {
 		animation_delta =
 		    (double)(now - ps->animation_time) / (ps->o.animation_delta * 100);
 
+		// A stalled frame must not advance the spring straight to its target.
+		// Discard excess time so the remaining movement still gets painted.
+		animation_delta = min2(animation_delta, 1.0 / 30.0);
 		if (ps->o.animation_force_steps)
 			animation_delta = min2(animation_delta, ps->o.animation_delta / 1000);
 	}

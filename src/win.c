@@ -794,6 +794,10 @@ void win_process_update_flags(session_t *ps, struct managed_win *w) {
 	// window just mapped.
 	bool was_visible = win_is_real_visible(w);
 	bool returning_to_workspace = w->hidden_by_workspace_switch;
+	bool reversing_slide = w->state == WSTATE_UNMAPPING &&
+	                       w->animation_unmap == OPEN_WINDOW_ANIMATION_SLIDE_OUT &&
+	                       w->animation_progress < 1;
+	double outgoing_center_x = w->animation_center_x;
 	log_trace("Processing flags for window %#010x (%s), was visible: %d", w->base.id,
 	          w->name, was_visible);
 
@@ -858,6 +862,16 @@ void win_process_update_flags(session_t *ps, struct managed_win *w) {
 
 				w->animation_dest_center_x =
 				    w->pending_g.x + w->pending_g.width * 0.5;
+				if (reversing_slide && direction &&
+				    (ps->o.animation_for_workspace_switch_in == OPEN_WINDOW_ANIMATION_AUTO ||
+				     ps->o.animation_for_workspace_switch_in == OPEN_WINDOW_ANIMATION_SLIDE_IN)) {
+					double destination = w->animation_dest_center_x;
+					if ((outgoing_center_x - destination) *
+					        (w->animation_center_x - destination) >= 0) {
+						// Continue from the visible position when reversing.
+						w->animation_center_x = outgoing_center_x;
+					}
+				}
 				w->animation_dest_center_y =
 				    w->pending_g.y + w->pending_g.height * 0.5;
 				w->animation_dest_w = w->pending_g.width;
