@@ -176,6 +176,8 @@ struct managed_win {
 	bool animation_ignore;
 	/// Whether this window has previously been mapped.
 	bool has_been_mapped;
+	/// Workspace switch generation when this window started being managed.
+	uint64_t managed_at_workspace_generation;
 	/// The previous unmap was part of a workspace switch.
 	bool hidden_by_workspace_switch;
 	enum open_window_animation animation_open_override;

@@ -493,6 +493,7 @@ void update_root_desktop(session_t *ps, bool detect_switch) {
 		}
 		// Repeated notifications of the same workspace keep the current direction.
 		if (direction) {
+			ps->workspace_switch_generation++;
 			ps->root_desktop_switch_direction = direction;
 			ps->workspace_remap_direction = direction;
 			ps->workspace_remap_deadline = ev_time() + 0.25;

@@ -854,10 +854,16 @@ void win_process_update_flags(session_t *ps, struct managed_win *w) {
 				w->g = w->pending_g;
 
 			} else if (!was_visible) {
-				// A workspace switch can still be animating when a new
-				// window opens on the destination workspace.
-				int direction = was_mapped ? ps->root_desktop_switch_direction : 0;
-				if (!direction && returning_to_workspace &&
+				// i3 can assign a window to a hidden workspace before it
+				// maps for the first time.
+				bool reparented = w->client_win && w->client_win != w->base.id;
+				bool first_workspace_map =
+				    !was_mapped && (reparented || !w->a.override_redirect) &&
+				    w->managed_at_workspace_generation != ps->workspace_switch_generation;
+				int direction = (was_mapped || first_workspace_map)
+				                    ? ps->root_desktop_switch_direction
+				                    : 0;
+				if (!direction && (returning_to_workspace || first_workspace_map) &&
 				    ev_time() < ps->workspace_remap_deadline) {
 					direction = ps->workspace_remap_direction;
 				}
@@ -2032,6 +2038,7 @@ struct win *fill_win(session_t *ps, struct win *w) {
 	new->base = *w;
 	new->base.managed = true;
 	new->a = *a;
+	new->managed_at_workspace_generation = ps->workspace_switch_generation;
 	pixman_region32_init(&new->bounding_shape);
 
 	free(a);
