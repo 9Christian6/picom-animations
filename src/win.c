@@ -674,9 +674,9 @@ void win_cache_close_image(session_t *ps, struct managed_win *w) {
 	}
 }
 
-static void init_animation_unmap(session_t *ps, struct managed_win *w) {
+static void init_animation_unmap(session_t *ps, struct managed_win *w, int workspace_direction) {
 	enum open_window_animation animation = win_get_unmap_animation(ps, w);
-	if (ps->root_desktop_switch_direction != 0) {
+	if (workspace_direction != 0) {
 		if (ps->o.animation_for_workspace_switch_out == OPEN_WINDOW_ANIMATION_AUTO)
 			animation = OPEN_WINDOW_ANIMATION_SLIDE_OUT;
 		else
@@ -769,7 +769,7 @@ static void init_animation_unmap(session_t *ps, struct managed_win *w) {
 	case OPEN_WINDOW_ANIMATION_SLIDE_IN: {
 		w->animation_dest_center_x =
 		    w->pending_g.x + w->pending_g.width * 0.5 -
-		    ps->root_width * (ps->root_desktop_switch_direction > 0 ? 1 : -1);
+		    ps->root_width * (workspace_direction > 0 ? 1 : -1);
 		w->animation_dest_center_y = w->pending_g.y + w->pending_g.height * 0.5;
 		w->animation_dest_w = w->pending_g.width;
 		w->animation_dest_h = w->pending_g.height;
@@ -778,7 +778,7 @@ static void init_animation_unmap(session_t *ps, struct managed_win *w) {
 	case OPEN_WINDOW_ANIMATION_SLIDE_OUT: {
 		w->animation_dest_center_x =
 		    w->pending_g.x + w->pending_g.width * 0.5 -
-		    ps->root_width * (ps->root_desktop_switch_direction > 0 ? -1 : 1);
+		    ps->root_width * (workspace_direction > 0 ? -1 : 1);
 		w->animation_dest_center_y = w->pending_g.y + w->pending_g.height * 0.5;
 		w->animation_dest_w = w->pending_g.width;
 		w->animation_dest_h = w->pending_g.height;
@@ -788,8 +788,46 @@ static void init_animation_unmap(session_t *ps, struct managed_win *w) {
 	}
 }
 
+static void win_start_unmap_animation(session_t *ps, struct managed_win *w) {
+	w->unmap_animation_pending = false;
+	int workspace_direction = 0;
+	if (w->state == WSTATE_UNMAPPING) {
+		workspace_direction = ps->root_desktop_switch_direction;
+		w->hidden_by_workspace_switch = workspace_direction != 0;
+		w->opacity_target = win_calc_opacity_target(ps, w);
+	}
+	init_animation_unmap(ps, w, workspace_direction);
+
+	if (w->animation_unmap == OPEN_WINDOW_ANIMATION_EXPAND_HORIZONTAL &&
+	    w->win_image && w->close_image) {
+		ps->backend_data->ops->release_image(ps->backend_data, w->win_image);
+		w->win_image = w->close_image;
+		w->close_image = NULL;
+	}
+
+	double x_dist = w->animation_dest_center_x - w->animation_center_x;
+	double y_dist = w->animation_dest_center_y - w->animation_center_y;
+	double w_dist = w->animation_dest_w - w->animation_w;
+	double h_dist = w->animation_dest_h - w->animation_h;
+	w->animation_inv_og_distance =
+	    1.0 / sqrt(x_dist * x_dist + y_dist * y_dist + w_dist * w_dist + h_dist * h_dist);
+	if (isinf(w->animation_inv_og_distance)) {
+		w->animation_inv_og_distance = 0;
+	}
+	w->animation_progress = 0.0;
+
+	if (w->old_win_image) {
+		ps->backend_data->ops->release_image(ps->backend_data, w->old_win_image);
+		w->old_win_image = NULL;
+	}
+}
+
 /// Handle non-image flags. This phase might set IMAGES_STALE flags
 void win_process_update_flags(session_t *ps, struct managed_win *w) {
+	if (w->unmap_animation_pending) {
+		win_start_unmap_animation(ps, w);
+	}
+
 	// Whether the window was visible before we process the mapped flag. i.e. is the
 	// window just mapped.
 	bool was_visible = win_is_real_visible(w);
@@ -2491,6 +2529,7 @@ void win_ev_stop(session_t *ps, const struct win *w) {
 static void unmap_win_finish(session_t *ps, struct managed_win *w) {
 	w->reg_ignore_valid = false;
 	w->state = WSTATE_UNMAPPED;
+	w->unmap_animation_pending = false;
 
 	// We are in unmap_win, this window definitely was viewable
 	if (ps->backend_data) {
@@ -2793,34 +2832,12 @@ void unmap_win_start(session_t *ps, struct managed_win *w) {
 	w->opacity_target = win_calc_opacity_target(ps, w);
 
 	w->animation_unmap = OPEN_WINDOW_ANIMATION_NONE;
-	if (ps->o.animations && !w->animation_ignore &&
+	if (ps->redirected && was_damaged && ps->o.animations && !w->animation_ignore &&
 	    ps->o.animation_for_unmap_window != OPEN_WINDOW_ANIMATION_NONE &&
 	    ps->o.wintype_option[w->window_type].animation != 0) {
-		init_animation_unmap(ps, w);
-
-		if (w->animation_unmap == OPEN_WINDOW_ANIMATION_EXPAND_HORIZONTAL &&
-		    w->win_image && w->close_image) {
-			ps->backend_data->ops->release_image(ps->backend_data, w->win_image);
-			w->win_image = w->close_image;
-			w->close_image = NULL;
-		}
-
-		double x_dist = w->animation_dest_center_x - w->animation_center_x;
-		double y_dist = w->animation_dest_center_y - w->animation_center_y;
-		double w_dist = w->animation_dest_w - w->animation_w;
-		double h_dist = w->animation_dest_h - w->animation_h;
-		w->animation_inv_og_distance = 1.0 / sqrt(x_dist * x_dist + y_dist * y_dist +
-		                                          w_dist * w_dist + h_dist * h_dist);
-
-		if (isinf(w->animation_inv_og_distance))
-			w->animation_inv_og_distance = 0;
-
-		w->animation_progress = 0.0;
-
-		if (w->old_win_image) {
-			ps->backend_data->ops->release_image(ps->backend_data, w->old_win_image);
-			w->old_win_image = NULL;
-		}
+		// The root desktop properties can be updated after UnmapNotify.
+		w->unmap_animation_pending = true;
+		ps->pending_updates = true;
 	}
 
 #ifdef CONFIG_DBUS

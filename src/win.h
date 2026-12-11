@@ -180,6 +180,8 @@ struct managed_win {
 	uint64_t managed_at_workspace_generation;
 	/// The previous unmap was part of a workspace switch.
 	bool hidden_by_workspace_switch;
+	/// Select the unmap animation after processing the queued X events.
+	bool unmap_animation_pending;
 	enum open_window_animation animation_open_override;
 	enum open_window_animation animation_unmap;
 	/// Independent copy of the last painted image for a horizontal close.
