@@ -793,6 +793,7 @@ void win_process_update_flags(session_t *ps, struct managed_win *w) {
 	// Whether the window was visible before we process the mapped flag. i.e. is the
 	// window just mapped.
 	bool was_visible = win_is_real_visible(w);
+	bool was_mapped = w->has_been_mapped;
 	bool returning_to_workspace = w->hidden_by_workspace_switch;
 	bool reversing_slide = w->state == WSTATE_UNMAPPING &&
 	                       w->animation_unmap == OPEN_WINDOW_ANIMATION_SLIDE_OUT &&
@@ -853,7 +854,9 @@ void win_process_update_flags(session_t *ps, struct managed_win *w) {
 				w->g = w->pending_g;
 
 			} else if (!was_visible) {
-				int direction = ps->root_desktop_switch_direction;
+				// A workspace switch can still be animating when a new
+				// window opens on the destination workspace.
+				int direction = was_mapped ? ps->root_desktop_switch_direction : 0;
 				if (!direction && returning_to_workspace &&
 				    ev_time() < ps->workspace_remap_deadline) {
 					direction = ps->workspace_remap_direction;
@@ -2945,6 +2948,7 @@ void map_win_start(session_t *ps, struct managed_win *w) {
 
 	// XXX Can we assume map_state is always viewable?
 	w->a.map_state = XCB_MAP_STATE_VIEWABLE;
+	w->has_been_mapped = true;
 
 	// Update window mode here to check for ARGB windows
 	w->mode = win_calc_mode(w);
