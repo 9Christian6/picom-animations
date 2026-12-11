@@ -1599,6 +1599,13 @@ static void handle_pending_updates(EV_P_ struct session *ps) {
 		// Catching up with X server
 		handle_queued_x_events(EV_A_ & ps->event_check, 0);
 
+		// Read both desktop properties under the server grab, before
+		// recording the workspace generation of newly managed windows.
+		if ((ps->root_flags & ROOT_FLAGS_DESKTOP_CHANGED) != 0) {
+			ps->root_flags &= ~(uint64_t)ROOT_FLAGS_DESKTOP_CHANGED;
+			update_root_desktop(ps, true);
+		}
+
 		// Call fill_win on new windows
 		handle_new_windows(ps);
 

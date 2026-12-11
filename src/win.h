@@ -116,6 +116,8 @@ struct managed_win {
 	/// The "mapped state" of this window, doesn't necessary
 	/// match X mapped state, because of fading.
 	winstate_t state;
+	/// State to resume if an unmap and remap are queued for the same frame.
+	winstate_t state_before_unmap;
 	/// Window attributes.
 	xcb_get_window_attributes_reply_t a;
 	/// The geometry of the window body, excluding the window border region.

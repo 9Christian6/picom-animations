@@ -825,7 +825,26 @@ static void win_start_unmap_animation(session_t *ps, struct managed_win *w) {
 /// Handle non-image flags. This phase might set IMAGES_STALE flags
 void win_process_update_flags(session_t *ps, struct managed_win *w) {
 	if (w->unmap_animation_pending) {
-		win_start_unmap_animation(ps, w);
+		if (win_check_flags_all(w, WIN_FLAGS_MAPPED)) {
+			// This window stayed visible in the composed scene. Rebind
+			// its pixmap without restarting the geometry animation.
+			w->unmap_animation_pending = false;
+			w->hidden_by_workspace_switch = false;
+			w->state = w->state_before_unmap;
+			w->a.map_state = XCB_MAP_STATE_VIEWABLE;
+			w->ever_damaged = true;
+			w->reg_ignore_valid = false;
+			win_clear_flags(w, WIN_FLAGS_MAPPED | WIN_FLAGS_IMAGE_ERROR);
+			win_set_flags(w, WIN_FLAGS_PIXMAP_STALE);
+			add_damage_from_win(ps, w);
+#ifdef CONFIG_DBUS
+			if (ps->o.dbus) {
+				cdbus_ev_win_mapped(ps, &w->base);
+			}
+#endif
+		} else {
+			win_start_unmap_animation(ps, w);
+		}
 	}
 
 	// Whether the window was visible before we process the mapped flag. i.e. is the
@@ -2763,7 +2782,7 @@ bool destroy_win_start(session_t *ps, struct win *w) {
 
 		// Clear some flags about stale window information. Because now the window
 		// is destroyed, we can't update them anyway.
-		win_clear_flags(mw, WIN_FLAGS_SIZE_STALE | WIN_FLAGS_POSITION_STALE |
+		win_clear_flags(mw, WIN_FLAGS_MAPPED | WIN_FLAGS_SIZE_STALE | WIN_FLAGS_POSITION_STALE |
 		                        WIN_FLAGS_PROPERTY_STALE |
 		                        WIN_FLAGS_FACTOR_CHANGED | WIN_FLAGS_CLIENT_STALE);
 
@@ -2826,10 +2845,10 @@ void unmap_win_start(session_t *ps, struct managed_win *w) {
 	// triggered by subsequence Focus{In, Out} event, or by recheck_focus
 
 	w->a.map_state = XCB_MAP_STATE_UNMAPPED;
+	w->state_before_unmap = w->state;
 	w->state = WSTATE_UNMAPPING;
 	w->hidden_by_workspace_switch = ps->root_desktop_switch_direction != 0;
 	w->opacity_target_old = fmax(w->opacity_target, w->opacity_target_old);
-	w->opacity_target = win_calc_opacity_target(ps, w);
 
 	w->animation_unmap = OPEN_WINDOW_ANIMATION_NONE;
 	if (ps->redirected && was_damaged && ps->o.animations && !w->animation_ignore &&
@@ -2838,6 +2857,8 @@ void unmap_win_start(session_t *ps, struct managed_win *w) {
 		// The root desktop properties can be updated after UnmapNotify.
 		w->unmap_animation_pending = true;
 		ps->pending_updates = true;
+	} else {
+		w->opacity_target = win_calc_opacity_target(ps, w);
 	}
 
 #ifdef CONFIG_DBUS

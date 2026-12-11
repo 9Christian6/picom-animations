@@ -523,7 +523,7 @@ static inline void ev_property_notify(session_t *ps, xcb_property_notify_event_t
 		// i3 updates the index and names separately when creating or removing a workspace.
 		if (ev->atom == ps->atoms->a_NET_CURRENT_DESKTOP ||
 		    ev->atom == ps->atoms->a_NET_DESKTOP_NAMES) {
-			update_root_desktop(ps, true);
+			set_root_flags(ps, ROOT_FLAGS_DESKTOP_CHANGED);
 		}
 
 		if (ps->o.use_ewmh_active_win && ps->atoms->a_NET_ACTIVE_WINDOW == ev->atom) {
