@@ -178,8 +178,8 @@ struct managed_win {
 	bool animation_ignore;
 	/// Whether this window has previously been mapped.
 	bool has_been_mapped;
-	/// Workspace switch generation when this window started being managed.
-	uint64_t managed_at_workspace_generation;
+	/// Workspace switch generation when this window was last mapped, or first managed.
+	uint64_t workspace_generation_at_map;
 	/// The previous unmap was part of a workspace switch.
 	bool hidden_by_workspace_switch;
 	/// Select the unmap animation after processing the queued X events.

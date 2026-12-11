@@ -192,8 +192,9 @@ typedef struct session {
 	int root_desktop_switch_direction;
 	/// Increments when we detect a workspace switch.
 	uint64_t workspace_switch_generation;
-	/// Direction retained briefly for windows that remap after an idle frame.
+	/// Direction of the latest switch, retained for delayed maps.
 	int workspace_remap_direction;
+	/// Grace period for maps without a matching desktop assignment.
 	double workspace_remap_deadline;
 	/// Short-lived hint for restoring a workspace on an unfocused output.
 	int workspace_switch_hint;

@@ -788,6 +788,18 @@ static void init_animation_unmap(session_t *ps, struct managed_win *w, int works
 	}
 }
 
+static bool win_is_on_current_desktop(session_t *ps, const struct managed_win *w) {
+	if (!w->client_win || ps->root_desktop_num < 0) {
+		return false;
+	}
+
+	auto desktop = x_get_prop(ps->c, w->client_win, ps->atoms->a_NET_WM_DESKTOP,
+	                          1L, XCB_ATOM_CARDINAL, 32);
+	bool current = desktop.nitems && *desktop.c32 == (uint32_t)ps->root_desktop_num;
+	free_winprop(&desktop);
+	return current;
+}
+
 static void win_start_unmap_animation(session_t *ps, struct managed_win *w) {
 	w->unmap_animation_pending = false;
 	int workspace_direction = 0;
@@ -832,6 +844,7 @@ void win_process_update_flags(session_t *ps, struct managed_win *w) {
 			w->hidden_by_workspace_switch = false;
 			w->state = w->state_before_unmap;
 			w->a.map_state = XCB_MAP_STATE_VIEWABLE;
+			w->workspace_generation_at_map = ps->workspace_switch_generation;
 			w->ever_damaged = true;
 			w->reg_ignore_valid = false;
 			win_clear_flags(w, WIN_FLAGS_MAPPED | WIN_FLAGS_IMAGE_ERROR);
@@ -851,6 +864,8 @@ void win_process_update_flags(session_t *ps, struct managed_win *w) {
 	// window just mapped.
 	bool was_visible = win_is_real_visible(w);
 	bool was_mapped = w->has_been_mapped;
+	bool workspace_changed_since_map =
+	    w->workspace_generation_at_map != ps->workspace_switch_generation;
 	bool returning_to_workspace = w->hidden_by_workspace_switch;
 	bool reversing_slide = w->state == WSTATE_UNMAPPING &&
 	                       w->animation_unmap == OPEN_WINDOW_ANIMATION_SLIDE_OUT &&
@@ -914,14 +929,15 @@ void win_process_update_flags(session_t *ps, struct managed_win *w) {
 				// i3 can assign a window to a hidden workspace before it
 				// maps for the first time.
 				bool reparented = w->client_win && w->client_win != w->base.id;
-				bool first_workspace_map =
-				    !was_mapped && (reparented || !w->a.override_redirect) &&
-				    w->managed_at_workspace_generation != ps->workspace_switch_generation;
-				int direction = (was_mapped || first_workspace_map)
-				                    ? ps->root_desktop_switch_direction
-				                    : 0;
-				if (!direction && (returning_to_workspace || first_workspace_map) &&
-				    ev_time() < ps->workspace_remap_deadline) {
+				bool can_slide_in = workspace_changed_since_map &&
+				                    (was_mapped || reparented || !w->a.override_redirect);
+				int direction = can_slide_in ? ps->root_desktop_switch_direction : 0;
+				// An assigned window can map after the session-wide slide
+				// has finished. Its desktop still identifies the arrival.
+				if (can_slide_in && !direction &&
+				    (returning_to_workspace || !was_mapped) &&
+				    (ev_time() < ps->workspace_remap_deadline ||
+				     win_is_on_current_desktop(ps, w))) {
 					direction = ps->workspace_remap_direction;
 				}
 				init_animation(ps, w, direction);
@@ -2095,7 +2111,7 @@ struct win *fill_win(session_t *ps, struct win *w) {
 	new->base = *w;
 	new->base.managed = true;
 	new->a = *a;
-	new->managed_at_workspace_generation = ps->workspace_switch_generation;
+	new->workspace_generation_at_map = ps->workspace_switch_generation;
 	pixman_region32_init(&new->bounding_shape);
 
 	free(a);
@@ -2994,6 +3010,7 @@ void map_win_start(session_t *ps, struct managed_win *w) {
 	// XXX Can we assume map_state is always viewable?
 	w->a.map_state = XCB_MAP_STATE_VIEWABLE;
 	w->has_been_mapped = true;
+	w->workspace_generation_at_map = ps->workspace_switch_generation;
 
 	// Update window mode here to check for ARGB windows
 	w->mode = win_calc_mode(w);

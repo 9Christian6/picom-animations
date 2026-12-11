@@ -483,13 +483,12 @@ void update_root_desktop(session_t *ps, bool detect_switch) {
 			if (desktop == ps->workspace_switch_hint_desktop) {
 				ps->workspace_switch_hint = 0;
 			}
+		} else if (workspace >= 0 && ps->root_workspace_num >= 0) {
+			// i3 groups EWMH slots by output and can renumber them when
+			// workspaces are created or removed.
+			direction = ps->root_workspace_num - workspace;
 		} else if (desktop != ps->root_desktop_num) {
 			direction = ps->root_desktop_num - desktop;
-		} else if (workspace >= 0 && ps->root_workspace_num >= 0 &&
-		           workspace != ps->root_workspace_num) {
-			// A newly created i3 workspace can take the previous workspace's
-			// EWMH slot. Use the workspace numbers to choose the direction.
-			direction = ps->root_workspace_num - workspace;
 		}
 		// Repeated notifications of the same workspace keep the current direction.
 		if (direction) {
