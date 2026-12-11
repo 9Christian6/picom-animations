@@ -5,6 +5,7 @@
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <inttypes.h>
+#include <limits.h>
 #include <math.h>
 #include <stdbool.h>
 #include <stdlib.h>
@@ -23,6 +24,7 @@
 #include "common.h"
 #include "compiler.h"
 #include "config.h"
+#include "event.h"
 #include "list.h"
 #include "log.h"
 #include "picom.h"
@@ -788,16 +790,44 @@ static void init_animation_unmap(session_t *ps, struct managed_win *w, int works
 	}
 }
 
-static bool win_is_on_current_desktop(session_t *ps, const struct managed_win *w) {
-	if (!w->client_win || ps->root_desktop_num < 0) {
-		return false;
+static int win_get_desktop(session_t *ps, const struct managed_win *w) {
+	if (!w->client_win) {
+		return -1;
 	}
 
 	auto desktop = x_get_prop(ps->c, w->client_win, ps->atoms->a_NET_WM_DESKTOP,
 	                          1L, XCB_ATOM_CARDINAL, 32);
-	bool current = desktop.nitems && *desktop.c32 == (uint32_t)ps->root_desktop_num;
+	int index = desktop.nitems && *desktop.c32 <= INT_MAX ? (int)*desktop.c32 : -1;
 	free_winprop(&desktop);
-	return current;
+	return index;
+}
+
+static int win_workspace_map_direction(session_t *ps, const struct managed_win *w,
+                                       bool returning_to_workspace, bool was_mapped) {
+	int direction = ps->root_desktop_switch_direction;
+	bool may_precede_desktop_update =
+	    returning_to_workspace &&
+	    w->workspace_generation_at_unmap == ps->workspace_switch_generation;
+	if (!may_precede_desktop_update && (direction || (was_mapped && !returning_to_workspace))) {
+		return direction;
+	}
+
+	int desktop = win_get_desktop(ps, w);
+	// i3 can map the incoming windows before publishing the selected desktop.
+	// The client assignment can identify the destination while the root is stale.
+	if (may_precede_desktop_update && desktop >= 0 && desktop != ps->root_desktop_num &&
+	    ps->root_workspace_num >= 0) {
+		int workspace = root_workspace_number(ps, desktop);
+		if (workspace >= 0 && workspace != ps->root_workspace_num) {
+			return ps->root_workspace_num - workspace;
+		}
+	}
+
+	if (!direction && ((desktop >= 0 && desktop == ps->root_desktop_num) ||
+	                   ev_time() < ps->workspace_remap_deadline)) {
+		direction = ps->workspace_remap_direction;
+	}
+	return direction;
 }
 
 static void win_start_unmap_animation(session_t *ps, struct managed_win *w) {
@@ -806,6 +836,7 @@ static void win_start_unmap_animation(session_t *ps, struct managed_win *w) {
 	if (w->state == WSTATE_UNMAPPING) {
 		workspace_direction = ps->root_desktop_switch_direction;
 		w->hidden_by_workspace_switch = workspace_direction != 0;
+		w->workspace_generation_at_unmap = ps->workspace_switch_generation;
 		w->opacity_target = win_calc_opacity_target(ps, w);
 	}
 	init_animation_unmap(ps, w, workspace_direction);
@@ -931,14 +962,10 @@ void win_process_update_flags(session_t *ps, struct managed_win *w) {
 				bool reparented = w->client_win && w->client_win != w->base.id;
 				bool can_slide_in = workspace_changed_since_map &&
 				                    (was_mapped || reparented || !w->a.override_redirect);
-				int direction = can_slide_in ? ps->root_desktop_switch_direction : 0;
-				// An assigned window can map after the session-wide slide
-				// has finished. Its desktop still identifies the arrival.
-				if (can_slide_in && !direction &&
-				    (returning_to_workspace || !was_mapped) &&
-				    (ev_time() < ps->workspace_remap_deadline ||
-				     win_is_on_current_desktop(ps, w))) {
-					direction = ps->workspace_remap_direction;
+				int direction = 0;
+				if (can_slide_in) {
+					direction = win_workspace_map_direction(
+					    ps, w, returning_to_workspace, was_mapped);
 				}
 				init_animation(ps, w, direction);
 
@@ -2864,6 +2891,7 @@ void unmap_win_start(session_t *ps, struct managed_win *w) {
 	w->state_before_unmap = w->state;
 	w->state = WSTATE_UNMAPPING;
 	w->hidden_by_workspace_switch = ps->root_desktop_switch_direction != 0;
+	w->workspace_generation_at_unmap = ps->workspace_switch_generation;
 	w->opacity_target_old = fmax(w->opacity_target, w->opacity_target_old);
 
 	w->animation_unmap = OPEN_WINDOW_ANIMATION_NONE;

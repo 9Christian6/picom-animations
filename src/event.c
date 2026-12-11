@@ -433,7 +433,7 @@ static inline void ev_expose(session_t *ps, xcb_expose_event_t *ev) {
 	}
 }
 
-static int root_workspace_number(session_t *ps, int desktop) {
+int root_workspace_number(session_t *ps, int desktop) {
 	auto names = x_get_prop(ps->c, ps->root, ps->atoms->a_NET_DESKTOP_NAMES, INT_MAX,
 	                        ps->atoms->aUTF8_STRING, 8);
 	const char *name = names.ptr;

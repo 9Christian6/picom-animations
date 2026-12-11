@@ -182,6 +182,8 @@ struct managed_win {
 	uint64_t workspace_generation_at_map;
 	/// The previous unmap was part of a workspace switch.
 	bool hidden_by_workspace_switch;
+	/// Workspace switch generation when this window was last hidden.
+	uint64_t workspace_generation_at_unmap;
 	/// Select the unmap animation after processing the queued X events.
 	bool unmap_animation_pending;
 	enum open_window_animation animation_open_override;
